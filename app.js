@@ -123,6 +123,8 @@ function getFilteredPlaces() {
 function renderPlaces() {
   const grid = document.getElementById("placeGrid");
   const list = getFilteredPlaces();
+  const filtrosAtivos = Boolean(filters.search.trim()) || filters.categoria !== "Todas" || filters.zona !== "ALL" || filters.preco !== "ALL" || filters.mode !== "ALL";
+  const guiaSemLugares = !carregando && lugaresAprovados().length === 0 && !filtrosAtivos;
   document.getElementById("resultsTitle").textContent =
     filters.categoria === "Todas" ? "Estabelecimentos em Manaus" : `${filters.categoria} em Manaus`;
   document.getElementById("resultsCount").textContent = carregando
@@ -131,11 +133,18 @@ function renderPlaces() {
 
   const cards = list.map((p) => {
     const scoreText = p.stats.count > 0 ? p.stats.avgGeral.toFixed(1) : "—";
-    const countText = p.stats.count > 0 ? `${p.stats.count} res.` : "Sem notas";
+    const countText = p.stats.count > 0 ? `${p.stats.count} ${p.stats.count === 1 ? "avaliação" : "avaliações"}` : "Sem avaliações";
+    const cover = avaliacoesAprovadas(p.id)
+      .filter((r) => r.fotos?.some((foto) => foto.url))
+      .sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")))[0]?.fotos?.[0];
+    const imagem = cover?.url
+      ? `<img src="${esc(cover.url)}" alt="Foto de ${esc(p.nome)} enviada em uma avaliação" loading="lazy">`
+      : `<span aria-hidden="true">${esc(ICONES_CATEGORIA[p.categoria] || "🍽️")}</span>`;
     const tags = [p.faixaPreco, p.arCondicionado ? "Ar-condicionado" : "Ambiente aberto", p.fazDelivery ? "Faz delivery" : "Apenas presencial"];
     return `
       <article class="place-card">
-        <div>
+        <div class="place-card-media">${imagem}</div>
+        <div class="place-card-content">
           <div class="place-card-top">
             <div>
               <span class="place-cat">${esc(p.categoria)}</span>
@@ -143,7 +152,7 @@ function renderPlaces() {
               <p class="place-loc">${esc(p.bairro)} • Zona ${esc(p.zona)}</p>
             </div>
             <div class="score-box">
-              <span class="score-number">${scoreText}</span>
+              <span class="score-number">${scoreText === "—" ? scoreText : `<span aria-hidden="true">★</span> ${scoreText}`}</span>
               <span class="score-sub">${countText}</span>
             </div>
           </div>
@@ -155,8 +164,8 @@ function renderPlaces() {
           </div>
         </div>
         <div class="place-card-footer">
-          <button type="button" class="btn btn-secondary btn-sm" data-open-place="${esc(p.id)}">Ver detalhes &amp; notas</button>
-          <button type="button" class="btn btn-primary btn-sm" data-quick-review="${esc(p.id)}">Avaliar</button>
+          <button type="button" class="btn btn-primary btn-sm" data-open-place="${esc(p.id)}">${p.stats.count ? "Ver avaliações" : "Ver detalhes"}</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-quick-review="${esc(p.id)}">Avaliar lugar</button>
         </div>
       </article>`;
   });
@@ -164,16 +173,16 @@ function renderPlaces() {
   const cardSugestao = `
     <button type="button" class="suggest-card" id="suggestPlaceBtn">
       <span class="suggest-plus" aria-hidden="true">+</span>
-      <strong>Não achou o lugar?</strong>
-      <span>Sugira um estabelecimento. A equipe confere antes de publicar.</span>
+      <strong>${guiaSemLugares ? "Ajude a começar o guia" : "Não achou o lugar?"}</strong>
+      <span>${guiaSemLugares ? "Sugira o primeiro estabelecimento de Manaus." : "Sugira um estabelecimento. A equipe confere antes de publicar."}</span>
     </button>`;
 
   grid.innerHTML = (list.length
     ? cards.join("")
     : `<div class="empty-state">
-         <h3>${carregando ? "Carregando lugares…" : "Nenhum lugar com esses filtros"}</h3>
-         <p>${carregando ? "" : "Tente outra categoria ou limpe a busca."}</p>
-         ${carregando ? "" : '<button type="button" class="btn btn-secondary" id="emptyResetBtn">Mostrar todos</button>'}
+         <h3>${carregando ? "Carregando lugares…" : guiaSemLugares ? "O guia de Manaus está começando" : "Nenhum lugar com esses filtros"}</h3>
+         <p>${carregando ? "" : guiaSemLugares ? "Os primeiros lugares estão chegando. Você pode ajudar a montar a lista." : "Tente outra categoria ou limpe a busca."}</p>
+         ${carregando || guiaSemLugares ? "" : '<button type="button" class="btn btn-secondary" id="emptyResetBtn">Mostrar todos</button>'}
        </div>`) + cardSugestao;
 
   document.getElementById("emptyResetBtn")?.addEventListener("click", resetFilters);
