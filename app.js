@@ -11,8 +11,11 @@ const ICONES_CATEGORIA = {
 };
 
 const db = { estabelecimentos: [], avaliacoes: [], usuarios: [] };
+const PAGE_SIZE = 12;
 let usuario = null;   // { id, nome, handle, avatar, role, listas, ... } ou null
 let carregando = true;
+let visiblePlacesLimit = PAGE_SIZE;
+let loadObserver = null;
 let filters = { search: "", categoria: "Todas", zona: "ALL", preco: "ALL", mode: "ALL", sort: "SCORE_DESC" };
 
 const esc = (s) =>
@@ -85,6 +88,7 @@ function renderCategories() {
     btn.append(icon, label);
     btn.addEventListener("click", () => {
       filters.categoria = cat;
+      visiblePlacesLimit = PAGE_SIZE;
       renderCategories();
       renderPlaces();
       document.getElementById("resultsTitle").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -122,16 +126,21 @@ function getFilteredPlaces() {
 
 function renderPlaces() {
   const grid = document.getElementById("placeGrid");
+  loadObserver?.disconnect();
   const list = getFilteredPlaces();
+  const visibleList = list.slice(0, visiblePlacesLimit);
+  const hasMore = visibleList.length < list.length;
   const filtrosAtivos = Boolean(filters.search.trim()) || filters.categoria !== "Todas" || filters.zona !== "ALL" || filters.preco !== "ALL" || filters.mode !== "ALL";
   const guiaSemLugares = !carregando && lugaresAprovados().length === 0 && !filtrosAtivos;
   document.getElementById("resultsTitle").textContent =
     filters.categoria === "Todas" ? "Estabelecimentos em Manaus" : `${filters.categoria} em Manaus`;
   document.getElementById("resultsCount").textContent = carregando
     ? "Carregando…"
-    : `${list.length} ${list.length === 1 ? "lugar encontrado" : "lugares encontrados"}`;
+    : hasMore
+      ? `Exibindo ${visibleList.length} de ${list.length} lugares`
+      : `${list.length} ${list.length === 1 ? "lugar encontrado" : "lugares encontrados"}`;
 
-  const cards = list.map((p) => {
+  const cards = visibleList.map((p) => {
     const scoreText = p.stats.count > 0 ? p.stats.avgGeral.toFixed(1) : "—";
     const countText = p.stats.count > 0 ? `${p.stats.count} ${p.stats.count === 1 ? "avaliação" : "avaliações"}` : "Sem avaliações";
     const cover = avaliacoesAprovadas(p.id)
@@ -184,18 +193,42 @@ function renderPlaces() {
       <span>${guiaSemLugares ? "Sugira o primeiro estabelecimento de Manaus." : "Sugira um estabelecimento. A equipe confere antes de publicar."}</span>
     </button>`;
 
-  grid.innerHTML = (list.length
-    ? cards.join("")
-    : `<div class="empty-state">
+  const carregador = `
+    <div class="load-more-sentinel" id="loadMoreSentinel" role="status" aria-live="polite">
+      <span>Carregando mais lugares ao rolar</span>
+      <button type="button" class="btn btn-secondary btn-sm" data-load-more>Carregar mais lugares</button>
+    </div>`;
+  const estadoVazio = `<div class="empty-state">
          <h3>${carregando ? "Carregando lugares…" : guiaSemLugares ? "O guia de Manaus está começando" : "Nenhum lugar com esses filtros"}</h3>
          <p>${carregando ? "" : guiaSemLugares ? "Os primeiros lugares estão chegando. Você pode ajudar a montar a lista." : "Tente outra categoria ou limpe a busca."}</p>
          ${carregando || guiaSemLugares ? "" : '<button type="button" class="btn btn-secondary" id="emptyResetBtn">Mostrar todos</button>'}
-       </div>`) + cardSugestao;
+       </div>`;
+  grid.innerHTML = list.length
+    ? `${cards.join("")}${hasMore ? carregador : cardSugestao}`
+    : `${estadoVazio}${cardSugestao}`;
 
   document.getElementById("emptyResetBtn")?.addEventListener("click", resetFilters);
   document.getElementById("suggestPlaceBtn").addEventListener("click", () => abrirFormLugar("sugerir"));
   grid.querySelectorAll("[data-open-place]").forEach((b) => b.addEventListener("click", () => abrirLugar(b.dataset.openPlace)));
   grid.querySelectorAll("[data-quick-review]").forEach((b) => b.addEventListener("click", () => abrirAvaliacao(b.dataset.quickReview)));
+
+  const sentinel = grid.querySelector("#loadMoreSentinel");
+  if (sentinel) {
+    const carregarProximaPagina = () => {
+      visiblePlacesLimit = Math.min(visiblePlacesLimit + PAGE_SIZE, list.length);
+      renderPlaces();
+    };
+    const loadButton = sentinel.querySelector("[data-load-more]");
+    if ("IntersectionObserver" in window) {
+      loadButton.hidden = true;
+      loadObserver = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) carregarProximaPagina();
+      }, { rootMargin: "0px 0px 280px 0px" });
+      loadObserver.observe(sentinel);
+    } else {
+      loadButton.addEventListener("click", carregarProximaPagina);
+    }
+  }
 }
 
 function abrirLugar(placeId) {
@@ -676,6 +709,7 @@ function abrirListas() {
 /* ---------- Filtros e eventos ---------- */
 function resetFilters() {
   filters = { search: "", categoria: "Todas", zona: "ALL", preco: "ALL", mode: "ALL", sort: "SCORE_DESC" };
+  visiblePlacesLimit = PAGE_SIZE;
   document.getElementById("searchInput").value = "";
   document.getElementById("zonaFilter").value = "ALL";
   document.getElementById("precoFilter").value = "ALL";
@@ -686,15 +720,16 @@ function resetFilters() {
 }
 
 function bindEvents() {
-  document.getElementById("searchInput").addEventListener("input", (e) => { filters.search = e.target.value; renderPlaces(); });
+  document.getElementById("searchInput").addEventListener("input", (e) => { filters.search = e.target.value; visiblePlacesLimit = PAGE_SIZE; renderPlaces(); });
   [["zonaFilter", "zona"], ["precoFilter", "preco"], ["modeFilter", "mode"], ["sortFilter", "sort"]].forEach(([id, key]) =>
-    document.getElementById(id).addEventListener("change", (e) => { filters[key] = e.target.value; renderPlaces(); })
+    document.getElementById(id).addEventListener("change", (e) => { filters[key] = e.target.value; visiblePlacesLimit = PAGE_SIZE; renderPlaces(); })
   );
   document.getElementById("clearFiltersBtn").addEventListener("click", resetFilters);
 
   document.querySelectorAll("[data-quick-sort]").forEach((btn) =>
     btn.addEventListener("click", () => {
       filters.sort = btn.dataset.quickSort;
+      visiblePlacesLimit = PAGE_SIZE;
       document.getElementById("sortFilter").value = filters.sort;
       renderPlaces();
     })
@@ -702,6 +737,7 @@ function bindEvents() {
   document.querySelectorAll("[data-quick-mode]").forEach((btn) =>
     btn.addEventListener("click", () => {
       filters.mode = btn.dataset.quickMode;
+      visiblePlacesLimit = PAGE_SIZE;
       document.getElementById("modeFilter").value = filters.mode;
       renderPlaces();
     })
