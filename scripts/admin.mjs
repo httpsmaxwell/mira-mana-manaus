@@ -10,10 +10,11 @@ import fs from "node:fs";
 // O firebase-admin é dependência local da pasta firebase/, não do front-end.
 const require = createRequire(new URL("../firebase/package.json", import.meta.url));
 const admin = require("firebase-admin");
+const PROJECT_ID = "mira-mana";
 const [, , comando, arg] = process.argv;
 
 if (comando === "set-admin") {
-  admin.initializeApp({ credential: admin.credential.applicationDefault() });
+  admin.initializeApp({ credential: admin.credential.applicationDefault(), projectId: PROJECT_ID });
   const user = await admin.auth().getUserByEmail(arg);
   await admin.auth().setCustomUserClaims(user.uid, { admin: true });
   await admin.firestore().doc(`usuarios/${user.uid}`).set({ role: "admin" }, { merge: true });
@@ -37,8 +38,8 @@ if (comando === "set-admin") {
   }
   if (!chavePath || !fs.existsSync(chavePath)) throw new Error("Não encontrei o arquivo de chave informado.");
   const credencial = JSON.parse(fs.readFileSync(chavePath, "utf8"));
-  if (credencial.project_id !== "mira-mana") throw new Error("A chave informada não pertence ao projeto Firebase mira-mana.");
-  admin.initializeApp({ credential: admin.credential.cert(credencial), projectId: "mira-mana" });
+  if (credencial.project_id !== PROJECT_ID) throw new Error(`A chave informada não pertence ao projeto Firebase ${PROJECT_ID}.`);
+  admin.initializeApp({ credential: admin.credential.cert(credencial), projectId: PROJECT_ID });
 
   const db = admin.firestore();
   const idsExemplo = Array.from({ length: 12 }, (_, i) => `est-${String(i + 1).padStart(2, "0")}`);

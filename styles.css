@@ -93,10 +93,6 @@ a { color: var(--water); }
   background: var(--water); font-size: 0.72rem; font-weight: 700;
 }
 .identity-handle { font-weight: 600; }
-.verified-badge {
-  display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
-  background: var(--leaf); color: #fff; font-size: 0.6rem; font-weight: 700;
-}
 
 /* ---------- Botões ---------- */
 .btn {
@@ -535,7 +531,6 @@ input[type="range"] { padding: 0; min-height: auto; accent-color: var(--tucuma);
   .topbar-actions { width: auto; }
   .topbar-actions .btn-primary { flex: none; }
   .identity-pill { padding: 3px; }
-  .identity-pill .verified-badge { display: none; }
   .more-filters .filter-row { grid-template-columns: 1fr 1fr; }
 }
 

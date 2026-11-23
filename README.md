@@ -1,23 +1,31 @@
 # Mira Mana — avaliações de comida em Manaus
 
-Protótipo web estático (HTML, CSS e JavaScript puro). Os dados ficam no `localStorage` do navegador.
+Aplicação web estática para descobrir estabelecimentos, consultar avaliações e compartilhar listas. O front-end usa HTML, CSS e JavaScript em módulos; autenticação e dados são fornecidos pelo Firebase, e as fotos de avaliações são armazenadas no Cloudinary.
 
 ## Recursos
-- Categorias de comida local (café regional, peixarias, kikão, tacacá, churrasco, açaí e mais).
-- Filtros por zona, faixa de preço, modalidade (salão ou delivery) e ordenação.
-- Avaliações com quatro critérios: sabor, custo-benefício, espera/entrega e ambiente.
-- Listas para compartilhar no WhatsApp.
-- Identidade com @pseudônimo público. Dados pessoais não aparecem nas telas públicas. Documento ou telefone é guardado como SHA-256 real.
 
-## Limitações do protótipo
-- Não há servidor. Qualquer pessoa com acesso ao navegador lê os dados salvos, e o `data.js` é público.
-- Para uso real, é preciso backend com autenticação e verificação de conta.
+- Catálogo por categoria, busca, filtros e carregamento progressivo dos cartões.
+- Avaliações com notas para sabor, custo-benefício, espera/entrega e ambiente.
+- Sugestões de estabelecimentos e avaliações com moderação administrativa.
+- Listas pessoais compartilháveis.
+- Perfis com pseudônimo público; dados de contato são destinados à conta e à moderação.
 
-## Como rodar
-Abra o `index.html` no navegador, ou sirva a pasta com um servidor local (por exemplo, a extensão Live Server do VS Code).
+## Dados e serviços
 
-## Fotos de avaliações
-As fotos são enviadas ao Cloudinary (plano gratuito) e não usam Firebase Storage. Configure `js/cloudinary-config.js` com o Cloud name e um Upload Preset Unsigned. Consulte `DEPLOY-FIREBASE.md` para o passo a passo. O upload no preset unsigned é público e deve ter formatos restritos.
+- O Firestore é a fonte de estabelecimentos, avaliações, contas e listas.
+- `data.js` contém o catálogo de referência usado por `scripts/admin.mjs sync-catalog`; ele não é o armazenamento em tempo real do site.
+- As fotos são enviadas ao Cloudinary. `firebase/storage.rules` não controla esses uploads.
+- As configurações em `js/firebase-config.js` e `js/cloudinary-config.js` são incluídas no front-end. Não coloque chaves privadas ou segredos nesses arquivos. O preset unsigned do Cloudinary é público e precisa de limites adequados no painel.
+- As regras locais de Firestore estão em `firebase/firestore.rules`. Mudanças nesse arquivo só entram em vigor após implantação explícita com `firebase deploy --only firestore:rules`.
 
-## Publicação automática
-Com este repositório conectado ao Netlify, envie as alterações para a branch `main` no GitHub para iniciar uma nova publicação do site.
+## Rodar localmente
+
+Sirva a pasta com um servidor local, por exemplo Live Server no VS Code. A aplicação usa módulos JavaScript e Firebase por HTTPS; abrir `index.html` diretamente como arquivo pode impedir que o navegador carregue esses módulos.
+
+## Administração do catálogo
+
+O utilitário `scripts/admin.mjs` usa o pacote `firebase-admin` instalado em `firebase/`. A chave JSON deve ficar fora do repositório e do diretório publicado. `sync-catalog` mostra uma prévia; a gravação exige `--apply` e uma frase de confirmação explícita.
+
+## Publicação
+
+O site é publicado pelo Netlify conectado ao repositório GitHub. Um push para `main` inicia um novo deploy. O Firebase é usado para autenticação e dados, não para publicar o front-end.

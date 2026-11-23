@@ -90,6 +90,7 @@ const ESTABELECIMENTOS_INICIAIS = Object.entries(NOMES_POR_CATEGORIA)
     bairro: "A confirmar",
     zona: "A confirmar",
     faixaPreco: "A confirmar",
+    fazSalao: null,
     arCondicionado: null,
     fazDelivery: null,
     pratosDestaque: []

@@ -15,7 +15,12 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const fs = getFirestore(app);
 
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => {
+  const partes = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Manaus", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(new Date()).map(({ type, value }) => [type, value]));
+  return `${partes.year}-${partes.month}-${partes.day}`;
+};
 
 /* ---------- Sessão ---------- */
 export function observarSessao(cb) {
@@ -23,6 +28,7 @@ export function observarSessao(cb) {
     if (!user) return cb(null);
     const token = await user.getIdTokenResult(true);
     const perfilSnap = await getDoc(doc(fs, "usuarios", user.uid));
+    if (auth.currentUser?.uid !== user.uid) return;
     const perfil = perfilSnap.exists() ? perfilSnap.data() : {};
     cb({ id: user.uid, role: token.claims.admin ? "admin" : "user", listas: [], ...perfil });
   });
@@ -131,22 +137,28 @@ export function iniciarDados(usuario, onChange) {
   const est = collection(fs, "estabelecimentos");
   const av = collection(fs, "avaliacoes");
 
+  // O catálogo aprovado e suas resenhas são públicos, inclusive para visitantes.
   desinscrever.push(ouvir(query(est, where("status", "==", "aprovado")), "aprov", grupos.aprov));
   desinscrever.push(ouvir(query(av, where("status", "==", "aprovada")), "av", grupos.av));
-  desinscrever.push(ouvir(query(est, where("autorId", "==", usuario.id)), "meusL", grupos.meusL));
-  desinscrever.push(ouvir(query(av, where("autorId", "==", usuario.id)), "meusA", grupos.meusA));
 
-  if (usuario.role === "admin") {
+  if (usuario) {
+    desinscrever.push(ouvir(query(est, where("autorId", "==", usuario.id)), "meusL", grupos.meusL));
+    desinscrever.push(ouvir(query(av, where("autorId", "==", usuario.id)), "meusA", grupos.meusA));
+  }
+
+  if (usuario?.role === "admin") {
     desinscrever.push(ouvir(query(est, where("status", "==", "pendente")), "pendL", grupos.pendL));
     desinscrever.push(ouvir(query(av, where("status", "==", "pendente")), "pendA", grupos.pendA));
     desinscrever.push(ouvir(collection(fs, "usuarios"), "usuarios", grupos.usuarios));
   }
 
   // Perfil próprio (para listas e dados da conta)
-  desinscrever.push(onSnapshot(doc(fs, "usuarios", usuario.id), (snap) => {
-    if (snap.exists()) perfil = { ...perfil, id: usuario.id, role: usuario.role, ...snap.data() };
-    emitir();
-  }));
+  if (usuario) {
+    desinscrever.push(onSnapshot(doc(fs, "usuarios", usuario.id), (snap) => {
+      if (snap.exists()) perfil = { ...perfil, id: usuario.id, role: usuario.role, ...snap.data() };
+      emitir();
+    }));
+  }
 }
 
 /* ---------- Escritas ---------- */

@@ -28,10 +28,18 @@ let filters = { search: "", categoria: "Todas", zona: "ALL", preco: "ALL", mode:
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const urlHttps = (value) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname === "res.cloudinary.com" && !url.port ? url.href : "";
+  }
+  catch { return ""; }
+};
+const normalizarBusca = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 
 const isAdmin = () => usuario?.role === "admin";
 const lugaresAprovados = () => db.estabelecimentos.filter((p) => p.status === "aprovado");
-const avaliacoesAprovadas = (id) => db.avaliacoes.filter((r) => r.estabelecimentoId === id && r.status === "aprovada");
+const avaliacoesAprovadas = (id = null) => db.avaliacoes.filter((r) => r.status === "aprovada" && (id === null || r.estabelecimentoId === id));
 const pendencias = () => ({
   lugares: db.estabelecimentos.filter((p) => p.status === "pendente"),
   avaliacoes: db.avaliacoes.filter((r) => r.status === "pendente")
@@ -48,15 +56,16 @@ const abrir = (id) => (document.getElementById(id).hidden = false);
 const fechar = (id) => (document.getElementById(id).hidden = true);
 const erroDe = (err) => (err?.message?.replace(/^Firebase: /, "").replace(/\s*\(auth\/.*\)\.?$/, "") || "Algo deu errado. Tente de novo.");
 
-function getPlaceStats(placeId) {
-  const revs = avaliacoesAprovadas(placeId);
-  if (!revs.length) return { count: 0, avgGeral: 0, avgSabor: 0, avgPreco: 0, avgEspera: 0, avgContexto: 0, salaoCount: 0 };
+function getPlaceStats(placeId, revisoes = null) {
+  const revs = revisoes || avaliacoesAprovadas(placeId);
+  if (!revs.length) return { count: 0, avgGeral: 0, avgSabor: 0, avgPreco: 0, avgEspera: 0, avgContexto: 0, salaoCount: 0, deliveryCount: 0 };
   const media = (k) => revs.reduce((acc, r) => acc + Number(r[k] || 0), 0) / revs.length;
   const avgSabor = media("sabor"), avgPreco = media("preco"), avgEspera = media("espera"), avgContexto = media("contexto");
   return {
     count: revs.length, avgGeral: (avgSabor + avgPreco + avgEspera + avgContexto) / 4,
     avgSabor, avgPreco, avgEspera, avgContexto,
-    salaoCount: revs.filter((r) => r.tipoConsumo === "SALAO").length
+    salaoCount: revs.filter((r) => r.tipoConsumo === "SALAO").length,
+    deliveryCount: revs.filter((r) => r.tipoConsumo === "DELIVERY").length
   };
 }
 
@@ -114,18 +123,18 @@ function renderCategories() {
 }
 
 /* ---------- Lugares ---------- */
-function getFilteredPlaces() {
-  const q = filters.search.trim().toLowerCase();
-  const enriched = lugaresAprovados().map((p) => ({ ...p, stats: getPlaceStats(p.id) }));
+function getFilteredPlaces(reviewsByPlace = null) {
+  const q = normalizarBusca(filters.search.trim());
+  const enriched = lugaresAprovados().map((p) => ({ ...p, stats: getPlaceStats(p.id, reviewsByPlace ? (reviewsByPlace.get(p.id) || []) : null) }));
   const filtered = enriched.filter((p) => {
     if (filters.categoria !== "Todas" && p.categoria !== filters.categoria) return false;
     if (filters.zona !== "ALL" && p.zona !== filters.zona) return false;
     if (filters.preco !== "ALL" && p.faixaPreco !== filters.preco) return false;
-    if (filters.mode === "SALAO" && p.stats.salaoCount === 0 && !p.arCondicionado) return false;
-    if (filters.mode === "DELIVERY" && !p.fazDelivery) return false;
+    if (filters.mode === "SALAO" && p.stats.salaoCount === 0 && p.fazSalao !== true) return false;
+    if (filters.mode === "DELIVERY" && p.stats.deliveryCount === 0 && p.fazDelivery !== true) return false;
     if (q) {
-      const ok = p.nome.toLowerCase().includes(q) || p.categoria.toLowerCase().includes(q) ||
-        String(p.bairro || "").toLowerCase().includes(q) || (p.pratosDestaque || []).some((d) => d.toLowerCase().includes(q));
+      const termos = [p.nome, p.categoria, ROTULOS_CATEGORIA[p.categoria], p.bairro, ...(p.pratosDestaque || [])];
+      const ok = termos.some((termo) => normalizarBusca(termo).includes(q));
       if (!ok) return false;
     }
     return true;
@@ -143,13 +152,19 @@ function getFilteredPlaces() {
 function renderPlaces() {
   const grid = document.getElementById("placeGrid");
   loadObserver?.disconnect();
-  const list = getFilteredPlaces();
+  const reviewsByPlace = new Map();
+  avaliacoesAprovadas().forEach((review) => {
+    if (!reviewsByPlace.has(review.estabelecimentoId)) reviewsByPlace.set(review.estabelecimentoId, []);
+    reviewsByPlace.get(review.estabelecimentoId).push(review);
+  });
+  const list = getFilteredPlaces(reviewsByPlace);
   const visibleList = list.slice(0, visiblePlacesLimit);
   const hasMore = visibleList.length < list.length;
   const filtrosAtivos = Boolean(filters.search.trim()) || filters.categoria !== "Todas" || filters.zona !== "ALL" || filters.preco !== "ALL" || filters.mode !== "ALL";
   const guiaSemLugares = !carregando && lugaresAprovados().length === 0 && !filtrosAtivos;
+  const categoriaTitulo = ROTULOS_CATEGORIA[filters.categoria] || filters.categoria;
   document.getElementById("resultsTitle").textContent =
-    filters.categoria === "Todas" ? "Estabelecimentos em Manaus" : `${filters.categoria} em Manaus`;
+    filters.categoria === "Todas" ? "Estabelecimentos em Manaus" : `${categoriaTitulo} em Manaus`;
   document.getElementById("resultsCount").textContent = carregando
     ? "Carregando…"
     : hasMore
@@ -159,15 +174,16 @@ function renderPlaces() {
   const cards = visibleList.map((p) => {
     const scoreText = p.stats.count > 0 ? p.stats.avgGeral.toFixed(1) : "—";
     const countText = p.stats.count > 0 ? `${p.stats.count} ${p.stats.count === 1 ? "avaliação" : "avaliações"}` : "Sem avaliações";
-    const cover = avaliacoesAprovadas(p.id)
-      .filter((r) => r.fotos?.some((foto) => foto.url))
-      .sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")))[0]?.fotos?.[0];
+    const cover = (reviewsByPlace.get(p.id) || [])
+      .filter((r) => r.fotos?.some((foto) => urlHttps(foto?.url)))
+      .sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")))[0]?.fotos?.find((foto) => urlHttps(foto?.url));
     const imagem = cover?.url
-      ? `<img src="${esc(cover.url)}" alt="Foto de ${esc(p.nome)} enviada em uma avaliação" loading="lazy">`
+      ? `<img src="${esc(urlHttps(cover.url))}" alt="Foto de ${esc(p.nome)} enviada em uma avaliação" loading="lazy">`
       : `<span aria-hidden="true">${esc(ICONES_CATEGORIA[p.categoria] || "🍽️")}</span>`;
     const tags = [
       p.faixaPreco && p.faixaPreco !== "A confirmar" ? p.faixaPreco : "Preço a confirmar",
-      p.arCondicionado == null ? "Salão a confirmar" : p.arCondicionado ? "Ar-condicionado" : "Ambiente aberto",
+      p.fazSalao == null ? "Salão a confirmar" : p.fazSalao ? "Atendimento no salão" : "Sem atendimento no salão",
+      p.arCondicionado == null ? "Ar-condicionado a confirmar" : p.arCondicionado ? "Ar-condicionado" : "Sem ar-condicionado",
       p.fazDelivery == null ? "Delivery a confirmar" : p.fazDelivery ? "Faz delivery" : "Apenas presencial"
     ];
     const localizacao = p.bairro && p.bairro !== "A confirmar"
@@ -179,7 +195,7 @@ function renderPlaces() {
         <div class="place-card-content">
           <div class="place-card-top">
             <div>
-              <span class="place-cat">${esc(p.categoria)}</span>
+              <span class="place-cat">${esc(ROTULOS_CATEGORIA[p.categoria] || p.categoria)}</span>
               <h3 class="place-name">${esc(p.nome)}</h3>
               <p class="place-loc">${localizacao}</p>
             </div>
@@ -192,7 +208,7 @@ function renderPlaces() {
             ${tags.map((t) => `<span class="tag-pill">${esc(t)}</span>`).join("")}
           </div>
           <div class="dish-preview" style="margin-top: 10px;">
-            <strong>O que pedir:</strong> ${(p.pratosDestaque || []).slice(0, 3).map(esc).join(" • ")}
+            <strong>O que pedir:</strong> ${(p.pratosDestaque || []).slice(0, 3).map(esc).join(" • ") || "Ainda sem pratos informados"}
           </div>
         </div>
         <div class="place-card-footer">
@@ -224,7 +240,7 @@ function renderPlaces() {
     : `${estadoVazio}${cardSugestao}`;
 
   document.getElementById("emptyResetBtn")?.addEventListener("click", resetFilters);
-  document.getElementById("suggestPlaceBtn").addEventListener("click", () => abrirFormLugar("sugerir"));
+  document.getElementById("suggestPlaceBtn")?.addEventListener("click", () => abrirFormLugar("sugerir"));
   grid.querySelectorAll("[data-open-place]").forEach((b) => b.addEventListener("click", () => abrirLugar(b.dataset.openPlace)));
   grid.querySelectorAll("[data-quick-review]").forEach((b) => b.addEventListener("click", () => abrirAvaliacao(b.dataset.quickReview)));
 
@@ -272,25 +288,24 @@ function abrirLugar(placeId) {
         <button type="button" class="btn btn-primary btn-sm" id="modalWriteReviewBtn">Avaliar este lugar</button>
       </div>
     </div>
-    <div class="dish-chips">${(place.pratosDestaque || []).map((d) => `<span class="dish-chip">${esc(d)}</span>`).join("")}</div>
+    <div class="dish-chips">${(place.pratosDestaque || []).length ? place.pratosDestaque.map((d) => `<span class="dish-chip">${esc(d)}</span>`).join("") : `<p class="muted">Ainda sem pratos informados.</p>`}</div>
     <h3 class="reviews-title">Resenhas (${revs.length})</h3>
     ${revs.length
       ? revs.map((r) => {
           const modeLabel = r.tipoConsumo === "SALAO" ? "No salão" : "Delivery";
-          const media = ((r.sabor + r.preco + r.espera + r.contexto) / 4).toFixed(1);
+          const media = ([r.sabor, r.preco, r.espera, r.contexto].reduce((soma, nota) => soma + Number(nota || 0), 0) / 4).toFixed(1);
           return `
             <article class="review-item">
               <div class="review-top">
                 <div>
                   <strong>${esc(r.autorHandle)}</strong>
-                  <span class="verified-badge" title="Conta verificada">✓</span>
                   <span class="mode-pill ${r.tipoConsumo === "SALAO" ? "salao" : ""}">${modeLabel}</span>
                 </div>
                 <strong>Nota ${media} • ${esc(r.data)}</strong>
               </div>
               <p class="review-dish"><strong>Pediu:</strong> ${esc(r.prato)}</p>
               <p class="review-text">${esc(r.comentario) || "Sem comentário adicional."}</p>
-              ${(r.fotos || []).length ? `<div class="review-photo-grid">${r.fotos.map(f => `<a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${esc(f.url)}" alt="Foto da avaliação" loading="lazy"></a>`).join("")}</div>` : ""}
+              ${(r.fotos || []).some((f) => urlHttps(f?.url)) ? `<div class="review-photo-grid">${r.fotos.filter((f) => urlHttps(f?.url)).map(f => `<a href="${esc(urlHttps(f.url))}" target="_blank" rel="noopener noreferrer"><img src="${esc(urlHttps(f.url))}" alt="Foto da avaliação" loading="lazy"></a>`).join("")}</div>` : ""}
             </article>`;
         }).join("")
       : `<p class="muted">Ainda não há resenhas aprovadas. Seja o primeiro a avaliar.</p>`}`;
@@ -399,31 +414,34 @@ function abrirFormLugar(modo) {
         </div>
         <div class="form-field">
           <label for="lpBairro">Bairro</label>
-          <input type="text" id="lpBairro" required maxlength="60" />
+          <input type="text" id="lpBairro" maxlength="60" placeholder="Se souber" />
         </div>
         <div class="form-field">
           <label for="lpZona">Zona</label>
           <select id="lpZona" required>
+            <option value="A confirmar" selected>A confirmar</option>
             ${["Centro-Sul", "Centro-Oeste", "Oeste", "Norte", "Leste", "Sul"].map((z) => `<option>${z}</option>`).join("")}
           </select>
         </div>
         <div class="form-field">
           <label for="lpPreco">Faixa de preço</label>
           <select id="lpPreco" required>
+            <option value="A confirmar" selected>A confirmar</option>
             <option value="$">$ · até R$ 35</option>
-            <option value="$$" selected>$$ · R$ 35 a R$ 75</option>
+            <option value="$$">$$ · R$ 35 a R$ 75</option>
             <option value="$$$">$$$ · R$ 75 a R$ 140</option>
             <option value="$$$$">$$$$ · R$ 140 ou mais</option>
           </select>
         </div>
       </div>
-      <div class="checks">
-        <label class="check"><input type="checkbox" id="lpAr" checked /> Tem ar-condicionado</label>
-        <label class="check"><input type="checkbox" id="lpDelivery" checked /> Faz delivery</label>
+      <div class="form-grid-2">
+        <div class="form-field"><label for="lpSalao">Atendimento no salão</label><select id="lpSalao"><option value="unknown" selected>A confirmar</option><option value="yes">Sim</option><option value="no">Não</option></select></div>
+        <div class="form-field"><label for="lpAr">Ar-condicionado</label><select id="lpAr"><option value="unknown" selected>A confirmar</option><option value="yes">Tem</option><option value="no">Não tem</option></select></div>
+        <div class="form-field"><label for="lpDelivery">Delivery</label><select id="lpDelivery"><option value="unknown" selected>A confirmar</option><option value="yes">Faz delivery</option><option value="no">Não faz</option></select></div>
       </div>
       <div class="form-field">
         <label for="lpPratos">Pratos conhecidos (um por linha)</label>
-        <textarea id="lpPratos" rows="3" required placeholder="X-Caboquinho&#10;Tapioca de tucumã"></textarea>
+        <textarea id="lpPratos" rows="3" placeholder="Opcional: X-Caboquinho&#10;Tapioca de tucumã"></textarea>
       </div>
       <p class="form-error" id="lpError" hidden></p>
       <div class="form-actions">
@@ -434,8 +452,9 @@ function abrirFormLugar(modo) {
   document.getElementById("placeForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const erro = document.getElementById("lpError");
+    erro.hidden = true;
     const pratos = document.getElementById("lpPratos").value.split("\n").map((s) => s.trim()).filter(Boolean);
-    if (!pratos.length) { erro.hidden = false; erro.textContent = "Informe pelo menos um prato."; return; }
+    const boolOuDesconhecido = (id) => document.getElementById(id).value === "unknown" ? null : document.getElementById(id).value === "yes";
     const aprovadoDireto = fixo || isAdmin();
     const botao = document.getElementById("lpSubmit");
     botao.disabled = true;
@@ -443,11 +462,12 @@ function abrirFormLugar(modo) {
       await criarLugar({
         nome: document.getElementById("lpNome").value.trim(),
         categoria: document.getElementById("lpCategoria").value,
-        bairro: document.getElementById("lpBairro").value.trim(),
+        bairro: document.getElementById("lpBairro").value.trim() || "A confirmar",
         zona: document.getElementById("lpZona").value,
         faixaPreco: document.getElementById("lpPreco").value,
-        arCondicionado: document.getElementById("lpAr").checked,
-        fazDelivery: document.getElementById("lpDelivery").checked,
+        fazSalao: boolOuDesconhecido("lpSalao"),
+        arCondicionado: boolOuDesconhecido("lpAr"),
+        fazDelivery: boolOuDesconhecido("lpDelivery"),
         pratosDestaque: pratos
       }, { uid: usuario.id, aprovadoDireto, fixo });
       fechar("placeFormModal");
@@ -637,7 +657,7 @@ const cardLugarPendente = (pl) => {
 const cardAvaliacaoPendente = (r) => {
   const pl = db.estabelecimentos.find((p) => p.id === r.estabelecimentoId);
   const autor = db.usuarios.find((u) => u.id === r.autorId);
-  const media = ((r.sabor + r.preco + r.espera + r.contexto) / 4).toFixed(1);
+  const media = ([r.sabor, r.preco, r.espera, r.contexto].reduce((soma, nota) => soma + Number(nota || 0), 0) / 4).toFixed(1);
   return `
     <article class="review-item admin-item">
       <div class="review-top">
@@ -675,8 +695,27 @@ async function administrarItem(acao, id) {
       const bairro = prompt("Bairro", pl.bairro); if (bairro === null) return;
       const zona = prompt("Zona", pl.zona); if (zona === null) return;
       const faixaPreco = prompt("Faixa de preço ($ a $$$$)", pl.faixaPreco); if (faixaPreco === null) return;
+      const cancelar = Symbol("cancelar");
+      const obterOpcaoSimNao = (rotulo, valor) => {
+        const atual = valor == null ? "a confirmar" : valor ? "sim" : "não";
+        const resposta = prompt(`${rotulo} (sim/não/a confirmar)`, atual);
+        if (resposta === null) return cancelar;
+        const normalizada = resposta.trim().toLocaleLowerCase("pt-BR");
+        if (!["sim", "não", "nao", "a confirmar"].includes(normalizada)) return undefined;
+        return normalizada === "a confirmar" ? null : normalizada === "sim";
+      };
+      const fazSalao = obterOpcaoSimNao("Atende no salão?", pl.fazSalao);
+      if (fazSalao === cancelar) return;
+      if (fazSalao === undefined) { toast("Resposta inválida para atendimento no salão."); return; }
+      const arCondicionado = obterOpcaoSimNao("Tem ar-condicionado?", pl.arCondicionado);
+      if (arCondicionado === cancelar) return;
+      if (arCondicionado === undefined) { toast("Resposta inválida para ar-condicionado."); return; }
+      const fazDelivery = obterOpcaoSimNao("Faz delivery?", pl.fazDelivery);
+      if (fazDelivery === cancelar) return;
+      if (fazDelivery === undefined) { toast("Resposta inválida para delivery."); return; }
       const pratosDestaque = prompt("Pratos (separados por vírgula)", (pl.pratosDestaque || []).join(", ")); if (pratosDestaque === null) return;
-      await editarLugar(id, { nome: nome.trim(), categoria: categoria.trim(), bairro: bairro.trim(), zona: zona.trim(), faixaPreco: faixaPreco.trim(), pratosDestaque: pratosDestaque.split(",").map(x=>x.trim()).filter(Boolean) }); toast("Lugar atualizado");
+      if (!nome.trim()) { toast("O nome do lugar não pode ficar vazio."); return; }
+      await editarLugar(id, { nome: nome.trim(), categoria: categoria.trim(), bairro: bairro.trim() || "A confirmar", zona: zona.trim() || "A confirmar", faixaPreco: faixaPreco.trim() || "A confirmar", fazSalao, arCondicionado, fazDelivery, pratosDestaque: pratosDestaque.split(",").map(x=>x.trim()).filter(Boolean) }); toast("Lugar atualizado");
     }
     if (acao === "edit-review") {
       const r = db.avaliacoes.find(x => x.id === id); if (!r) return;
@@ -868,7 +907,6 @@ function bindEvents() {
         estabelecimentoId: placeId,
         autorHandle: usuario.handle,
         autorAvatar: usuario.avatar,
-        verificado: true,
         tipoConsumo: document.getElementById("revModeSelect").value,
         prato,
         sabor: Number(document.getElementById("revSabor").value),
@@ -931,12 +969,9 @@ renderAll();
 
 observarSessao((perfil) => {
   usuario = perfil;
-  if (!perfil) {
-    carregando = false;
-    db.estabelecimentos = []; db.avaliacoes = []; db.usuarios = [];
-    renderAll();
-    return;
-  }
+  carregando = true;
+  db.estabelecimentos = []; db.avaliacoes = []; db.usuarios = [];
+  renderAll();
   iniciarDados(perfil, (dados) => {
     usuario = dados.perfil;
     db.estabelecimentos = dados.estabelecimentos;
