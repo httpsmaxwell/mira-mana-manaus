@@ -52,8 +52,33 @@ function toast(msg) {
   document.getElementById("toastContainer").appendChild(el);
   setTimeout(() => el.remove(), 3000);
 }
-const abrir = (id) => (document.getElementById(id).hidden = false);
-const fechar = (id) => (document.getElementById(id).hidden = true);
+const MODAL_IDS = ["placeModal", "reviewModal", "authModal", "accountModal", "adminModal", "listsModal", "placeFormModal"];
+let scrollAntesDoModal = 0;
+let overflowHtmlAntesDoModal = "";
+function sincronizarScrollModal() {
+  const algumAberto = MODAL_IDS.some((id) => !document.getElementById(id).hidden);
+  const bloqueado = document.body.classList.contains("modal-open");
+  if (algumAberto && !bloqueado) {
+    scrollAntesDoModal = window.scrollY;
+    overflowHtmlAntesDoModal = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.top = `-${scrollAntesDoModal}px`;
+    document.body.classList.add("modal-open");
+  } else if (!algumAberto && bloqueado) {
+    document.body.classList.remove("modal-open");
+    document.body.style.top = "";
+    document.documentElement.style.overflow = overflowHtmlAntesDoModal;
+    window.scrollTo(0, scrollAntesDoModal);
+  }
+}
+function abrir(id) {
+  document.getElementById(id).hidden = false;
+  sincronizarScrollModal();
+}
+function fechar(id) {
+  document.getElementById(id).hidden = true;
+  sincronizarScrollModal();
+}
 const erroDe = (err) => (err?.message?.replace(/^Firebase: /, "").replace(/\s*\(auth\/.*\)\.?$/, "") || "Algo deu errado. Tente de novo.");
 
 function getPlaceStats(placeId, revisoes = null) {
@@ -957,9 +982,9 @@ function bindEvents() {
     }
   });
 
-  ["placeModal", "reviewModal", "authModal", "accountModal", "adminModal", "listsModal", "placeFormModal"].forEach((id) => {
+  MODAL_IDS.forEach((id) => {
     const backdrop = document.getElementById(id);
-    backdrop.addEventListener("click", (e) => { if (e.target === backdrop) backdrop.hidden = true; });
+    backdrop.addEventListener("click", (e) => { if (e.target === backdrop) fechar(id); });
   });
 }
 
