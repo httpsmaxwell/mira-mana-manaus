@@ -9,6 +9,13 @@ const ICONES_CATEGORIA = {
   "Churrasco, Espetinhos & Galeteria": "🍖", "Feijoada, Self-Service & Marmitex": "🍲",
   "Bares, Bolinhos & Porções": "🍻", "Açaí, Sorvetes & Docerias": "🍨"
 };
+const CATEGORIAS_PRINCIPAIS = [
+  "Hambúrguer Artesanal",
+  "Pizza",
+  "Sushi, Ramen & Yakissoba",
+  "Café Regional & Tacacá"
+];
+const ROTULOS_CATEGORIA = { "Sushi, Ramen & Yakissoba": "Japonês" };
 
 const db = { estabelecimentos: [], avaliacoes: [], usuarios: [] };
 const PAGE_SIZE = 12;
@@ -16,6 +23,7 @@ let usuario = null;   // { id, nome, handle, avatar, role, listas, ... } ou null
 let carregando = true;
 let visiblePlacesLimit = PAGE_SIZE;
 let loadObserver = null;
+let categoriasExpandidas = false;
 let filters = { search: "", categoria: "Todas", zona: "ALL", preco: "ALL", mode: "ALL", sort: "SCORE_DESC" };
 
 const esc = (s) =>
@@ -73,10 +81,14 @@ function renderHeader() {
 function renderCategories() {
   const bar = document.getElementById("categoryBar");
   bar.innerHTML = "";
-  CATEGORIAS.forEach((cat) => {
+  const categoriasVisiveis = categoriasExpandidas
+    ? CATEGORIAS
+    : [...new Set(["Todas", ...CATEGORIAS_PRINCIPAIS, filters.categoria])];
+  categoriasVisiveis.forEach((cat) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cat-chip" + (filters.categoria === cat ? " active" : "");
+    btn.dataset.category = cat;
     btn.setAttribute("aria-pressed", String(filters.categoria === cat));
     const icon = document.createElement("span");
     icon.className = "cat-icon";
@@ -84,7 +96,7 @@ function renderCategories() {
     icon.textContent = ICONES_CATEGORIA[cat] || "🍴";
     const label = document.createElement("span");
     label.className = "cat-label";
-    label.textContent = cat;
+    label.textContent = ROTULOS_CATEGORIA[cat] || cat;
     btn.append(icon, label);
     btn.addEventListener("click", () => {
       filters.categoria = cat;
@@ -95,6 +107,10 @@ function renderCategories() {
     });
     bar.appendChild(btn);
   });
+
+  const expandir = document.getElementById("toggleCategoriesBtn");
+  expandir.setAttribute("aria-expanded", String(categoriasExpandidas));
+  expandir.querySelector("span").textContent = categoriasExpandidas ? "Mostrar menos categorias" : "Ver todas as categorias";
 }
 
 /* ---------- Lugares ---------- */
@@ -720,6 +736,10 @@ function resetFilters() {
 }
 
 function bindEvents() {
+  document.getElementById("toggleCategoriesBtn").addEventListener("click", () => {
+    categoriasExpandidas = !categoriasExpandidas;
+    renderCategories();
+  });
   document.getElementById("searchInput").addEventListener("input", (e) => { filters.search = e.target.value; visiblePlacesLimit = PAGE_SIZE; renderPlaces(); });
   [["zonaFilter", "zona"], ["precoFilter", "preco"], ["modeFilter", "mode"], ["sortFilter", "sort"]].forEach(([id, key]) =>
     document.getElementById(id).addEventListener("change", (e) => { filters[key] = e.target.value; visiblePlacesLimit = PAGE_SIZE; renderPlaces(); })

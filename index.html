@@ -55,7 +55,13 @@
       </div>
 
       <h2 class="section-label">Explore por categoria</h2>
-      <div class="category-bar" id="categoryBar" role="group" aria-label="Categorias de comida"></div>
+      <div class="category-picker">
+        <div class="category-bar" id="categoryBar" role="group" aria-label="Categorias de comida"></div>
+        <button type="button" class="category-expand" id="toggleCategoriesBtn" aria-controls="categoryBar" aria-expanded="false">
+          <span>Ver todas as categorias</span>
+          <span class="category-expand-icon" aria-hidden="true">⌄</span>
+        </button>
+      </div>
 
       <details class="more-filters">
         <summary>Mais filtros: zona, preço, salão ou delivery</summary>

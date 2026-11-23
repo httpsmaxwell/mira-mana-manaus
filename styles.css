@@ -438,6 +438,27 @@ input[type="range"] { padding: 0; min-height: auto; accent-color: var(--tucuma);
 .cat-chip:active { transform: scale(0.98); }
 .cat-chip.active { background: var(--tucuma); border-color: var(--tucuma); color: #fff; }
 .cat-icon { font-size: 1.8rem; line-height: 1; }
+.category-picker { grid-area: categories; display: grid; gap: 10px; }
+.category-expand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid rgba(251, 247, 239, .14);
+  border-radius: 12px;
+  background: rgba(251, 247, 239, .045);
+  color: #d5e0d9;
+  font: inherit;
+  font-size: .82rem;
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s;
+}
+.category-expand:hover { background: rgba(251, 247, 239, .1); border-color: rgba(251, 247, 239, .3); }
+.category-expand-icon { font-size: 1.2rem; line-height: 1; transition: transform .18s ease; }
+.category-expand[aria-expanded="true"] .category-expand-icon { transform: rotate(180deg); }
 
 .more-filters {
   margin-top: 28px;
@@ -813,7 +834,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgba(49,92,75,.22
 .hero .search-input-wrap { grid-area: search; align-self: center; }
 .section-label { grid-area: label; margin-top: 30px; margin-bottom: 14px; }
 .category-bar {
-  grid-area: categories;
   display: flex;
   flex-wrap: wrap;
   gap: 9px;
@@ -903,6 +923,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgba(49,92,75,.22
     margin: 0;
     padding: 0;
   }
+  .category-picker { gap: 8px; }
   .cat-chip {
     min-width: 0;
     min-height: 62px;
@@ -913,6 +934,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgba(49,92,75,.22
     line-height: 1.2;
     white-space: normal;
   }
+  .cat-chip[data-category="Todas"] { grid-column: 1 / -1; justify-content: center; min-height: 48px; }
   .cat-icon { flex: 0 0 auto; font-size: 1.2rem; }
   .cat-label { overflow-wrap: anywhere; }
   .more-filters { margin-top: 10px; }
