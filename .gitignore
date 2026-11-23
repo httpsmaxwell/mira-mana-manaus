@@ -1,0 +1,16 @@
+# Dependências instaladas localmente
+node_modules/
+**/node_modules/
+
+# Arquivos locais e credenciais
+.env
+.env.*
+!.env.example
+*service-account*.json
+*-service-account.json
+
+# Saídas e logs locais do Firebase
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log

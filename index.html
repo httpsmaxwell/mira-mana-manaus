@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mira Mana — Avaliações de comida em Manaus</title>
+  <meta name="description" content="Avaliações honestas de restaurantes, peixarias, cafés regionais e lanches em Manaus, com resenhas de quem come de verdade." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#top" class="brand" id="brandHomeBtn" aria-label="Mira Mana, início">
+        <span class="brand-mark" aria-hidden="true">m</span>
+        <span class="brand-text">
+          <strong>Mira Mana</strong>
+          <small>avaliações de comida em Manaus</small>
+        </span>
+      </a>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-ghost" id="openListsBtn">
+          Listas <span class="count-pill" id="listsCount">0</span>
+        </button>
+        <button type="button" class="btn btn-primary" id="openReviewBtn">Avaliar um lugar</button>
+        <button type="button" class="btn btn-ghost admin-btn" id="adminBtn" hidden>
+          Painel <span class="count-pill" id="adminBadge">0</span>
+        </button>
+        <button type="button" class="identity-pill" id="accountBtn" title="Minha conta">
+          <span class="identity-avatar" id="accountAvatar">?</span>
+          <span class="identity-handle" id="accountHandle">Entrar</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="container main-content">
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>O que você está com vontade de comer?</h1>
+        <p class="hero-subtitle">Notas de quem comeu de verdade em Manaus.</p>
+      </div>
+
+      <div class="search-input-wrap">
+        <label class="visually-hidden" for="searchInput">Buscar</label>
+        <input
+          type="search"
+          id="searchInput"
+          placeholder="Buscar prato ou lugar: tambaqui, kikão, sushi…"
+          autocomplete="off"
+        />
+      </div>
+
+      <h2 class="section-label">Escolha uma categoria</h2>
+      <div class="category-bar" id="categoryBar" role="group" aria-label="Categorias de comida"></div>
+
+      <details class="more-filters">
+        <summary>Mais filtros: zona, preço, salão ou delivery</summary>
+        <div class="filter-row">
+          <div class="filter-group">
+            <label for="zonaFilter">Zona</label>
+            <select id="zonaFilter">
+              <option value="ALL">Todas as zonas</option>
+              <option value="Centro-Sul">Centro-Sul</option>
+              <option value="Centro-Oeste">Centro-Oeste</option>
+              <option value="Oeste">Oeste</option>
+              <option value="Norte">Norte</option>
+              <option value="Leste">Leste</option>
+              <option value="Sul">Sul</option>
+            </select>
+          </div>
+
+          <div class="filter-group">
+            <label for="precoFilter">Preço</label>
+            <select id="precoFilter">
+              <option value="ALL">Qualquer preço</option>
+              <option value="$">$ · até R$ 35</option>
+              <option value="$$">$$ · R$ 35 a R$ 75</option>
+              <option value="$$$">$$$ · R$ 75 a R$ 140</option>
+              <option value="$$$$">$$$$ · R$ 140 ou mais</option>
+            </select>
+          </div>
+
+          <div class="filter-group">
+            <label for="modeFilter">Onde come</label>
+            <select id="modeFilter">
+              <option value="ALL">Salão ou delivery</option>
+              <option value="SALAO">Salão / presencial</option>
+              <option value="DELIVERY">Delivery</option>
+            </select>
+          </div>
+
+          <div class="filter-group">
+            <label for="sortFilter">Ordenar</label>
+            <select id="sortFilter">
+              <option value="SCORE_DESC">Maior nota</option>
+              <option value="VALUE_DESC">Melhor custo-benefício</option>
+              <option value="REVIEWS_DESC">Mais avaliados</option>
+              <option value="NAME_ASC">A–Z</option>
+            </select>
+          </div>
+        </div>
+        <button type="button" class="link-btn" id="clearFiltersBtn">Limpar filtros</button>
+      </details>
+    </section>
+
+    <section class="curated-strip" aria-label="Destaques" hidden>
+      <button type="button" class="link-btn" data-quick-sort="VALUE_DESC">Melhores custos-benefícios</button>
+      <button type="button" class="link-btn" data-quick-mode="SALAO">Só salão</button>
+      <button type="button" class="link-btn" id="heroIdentityBtn">Minha identidade</button>
+    </section>
+
+    <section class="results-section">
+      <div class="results-header">
+        <h2 id="resultsTitle">Estabelecimentos em Manaus</h2>
+        <p class="results-meta" id="resultsCount">Carregando…</p>
+      </div>
+      <div class="place-grid" id="placeGrid"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Mira Mana é independente. As notas vêm de avaliações enviadas por usuários, não de parceria com estabelecimentos.</p>
+    </div>
+  </footer>
+
+  <!-- Modal: detalhes -->
+  <div class="modal-backdrop" id="placeModal" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="placeModalTitle">
+      <div class="modal-header">
+        <div>
+          <span class="badge-subtle" id="placeModalCategory">Categoria</span>
+          <h2 id="placeModalTitle">Nome do lugar</h2>
+          <p class="modal-subtitle" id="placeModalLocation">Bairro</p>
+        </div>
+        <button type="button" class="icon-close" id="closePlaceModal" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body" id="placeModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Modal: nova avaliação -->
+  <div class="modal-backdrop" id="reviewModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-labelledby="reviewModalTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="reviewModalTitle">Nova avaliação</h2>
+          <p class="modal-subtitle">
+            Publicando como <strong id="reviewAsHandle"></strong>
+          </p>
+        </div>
+        <button type="button" class="icon-close" id="closeReviewModal" aria-label="Fechar">✕</button>
+      </div>
+
+      <form id="reviewForm" class="modal-body form-stack">
+        <p class="notice" id="reviewNotice"></p>
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="revPlaceSelect">Lugar</label>
+            <select id="revPlaceSelect" required></select>
+          </div>
+          <div class="form-field">
+            <label for="revModeSelect">Como você comeu?</label>
+            <select id="revModeSelect" required>
+              <option value="SALAO">No salão</option>
+              <option value="DELIVERY">Delivery</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="revDishInput">Prato ou item pedido</label>
+          <input type="text" id="revDishInput" placeholder="Ex.: X-Caboquinho completo, tambaqui na brasa" required />
+        </div>
+
+        <div class="ratings-grid">
+          <div class="rating-box">
+            <label for="revSabor">Sabor</label>
+            <input type="range" id="revSabor" min="1" max="5" step="0.5" value="4.5" />
+            <span class="rating-val" id="revSaborVal">4.5</span>
+          </div>
+          <div class="rating-box">
+            <label for="revPreco">Custo-benefício</label>
+            <input type="range" id="revPreco" min="1" max="5" step="0.5" value="4.0" />
+            <span class="rating-val" id="revPrecoVal">4.0</span>
+          </div>
+          <div class="rating-box">
+            <label for="revEspera">Espera / entrega</label>
+            <input type="range" id="revEspera" min="1" max="5" step="0.5" value="4.0" />
+            <span class="rating-val" id="revEsperaVal">4.0</span>
+          </div>
+          <div class="rating-box">
+            <label for="revContexto" id="revContextoLabel">Ambiente / salão</label>
+            <input type="range" id="revContexto" min="1" max="5" step="0.5" value="4.5" />
+            <span class="rating-val" id="revContextoVal">4.5</span>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="revComment">Relato (opcional)</label>
+          <textarea id="revComment" rows="3" placeholder="Como veio a porção, a temperatura, o atendimento ou a embalagem?"></textarea>
+        </div>
+
+        <div class="form-field">
+          <label for="revPhotos">Fotos da sua experiência (até 4, 5 MB cada)</label>
+          <input type="file" id="revPhotos" accept="image/*" multiple />
+          <small class="muted">As fotos serão exibidas junto da avaliação após aprovação.</small>
+        </div>
+
+
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" id="cancelReviewBtn">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Publicar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: entrar / criar conta -->
+  <div class="modal-backdrop" id="authModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-label="Entrar ou criar conta">
+      <div class="modal-header">
+        <div><h2>Sua conta</h2></div>
+        <button type="button" class="icon-close" id="closeAuthModal" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body" id="authBody"></div>
+    </div>
+  </div>
+
+  <!-- Modal: minha conta -->
+  <div class="modal-backdrop" id="accountModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-label="Minha conta">
+      <div class="modal-header">
+        <div><h2>Minha conta</h2></div>
+        <button type="button" class="icon-close" id="closeAccountModal" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body form-stack" id="accountBody"></div>
+    </div>
+  </div>
+
+  <!-- Modal: painel do administrador -->
+  <div class="modal-backdrop" id="adminModal" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-label="Painel do administrador">
+      <div class="modal-header">
+        <div>
+          <h2>Painel</h2>
+          <p class="modal-subtitle">Aprove o que entra no ar.</p>
+        </div>
+        <button type="button" class="icon-close" id="closeAdminModal" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body form-stack" id="adminBody"></div>
+    </div>
+  </div>
+
+  <!-- Modal: formulário de lugar (sugestão ou cadastro fixo) -->
+  <div class="modal-backdrop" id="placeFormModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-label="Lugar">
+      <div class="modal-header">
+        <div>
+          <h2 id="placeFormTitle">Lugar</h2>
+          <p class="modal-subtitle" id="placeFormSubtitle"></p>
+        </div>
+        <button type="button" class="icon-close" id="closePlaceFormModal" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body" id="placeFormBody"></div>
+    </div>
+  </div>
+
+  <!-- Modal: listas -->
+  <div class="modal-backdrop" id="listsModal" hidden>
+    <div class="modal modal-md" role="dialog" aria-modal="true" aria-label="Minhas listas">
+      <div class="modal-header">
+        <div>
+          <h2>Minhas listas</h2>
+          <p class="modal-subtitle">Roteiros para mandar no WhatsApp.</p>
+        </div>
+        <button type="button" class="icon-close" id="closeListsModal" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body form-stack" id="listsModalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function estaLogado() { return request.auth != null; }
+    function ehAdmin() { return estaLogado() && request.auth.token.admin == true; }
+
+    // Usuários: cada um lê e edita só a própria conta. Só altera a lista de favoritos.
+    match /usuarios/{uid} {
+      allow read: if estaLogado() && (request.auth.uid == uid || ehAdmin());
+      allow create: if estaLogado() && request.auth.uid == uid && request.resource.data.role == "user";
+      allow update: if ehAdmin()
+        || (estaLogado() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["listas"]));
+      allow delete: if ehAdmin();
+    }
+
+    // Reservas de CPF, telefone e @pseudônimo. Só dá para ler um documento pelo ID exato (sem listar).
+    match /reservas/{chave} {
+      allow get: if estaLogado();
+      allow create: if estaLogado() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Estabelecimentos: público vê só aprovados. Usuário sugere (fica pendente). Admin gerencia tudo.
+    match /estabelecimentos/{id} {
+      allow read: if resource.data.status == "aprovado"
+        || (estaLogado() && resource.data.autorId == request.auth.uid)
+        || ehAdmin();
+      allow create: if ehAdmin()
+        || (estaLogado() && request.resource.data.autorId == request.auth.uid
+            && request.resource.data.status == "pendente"
+            && request.resource.data.origem == "usuario");
+      allow update, delete: if ehAdmin();
+    }
+
+    // Avaliações: público vê só aprovadas. Usuário envia (pendente). Admin aprova.
+    match /avaliacoes/{id} {
+      allow read: if resource.data.status == "aprovada"
+        || (estaLogado() && resource.data.autorId == request.auth.uid)
+        || ehAdmin();
+      allow create: if ehAdmin()
+        || (estaLogado() && request.resource.data.autorId == request.auth.uid
+            && request.resource.data.status == "pendente");
+      allow update, delete: if ehAdmin();
+    }
+  }
+}
