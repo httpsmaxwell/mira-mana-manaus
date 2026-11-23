@@ -18,3 +18,6 @@ Abra o `index.html` no navegador, ou sirva a pasta com um servidor local (por ex
 
 ## Fotos de avaliações
 As fotos são enviadas ao Cloudinary (plano gratuito) e não usam Firebase Storage. Configure `js/cloudinary-config.js` com o Cloud name e um Upload Preset Unsigned. Consulte `DEPLOY-FIREBASE.md` para o passo a passo. O upload no preset unsigned é público e deve ter formatos restritos.
+
+## Publicação automática
+Com este repositório conectado ao Netlify, envie as alterações para a branch `main` no GitHub para iniciar uma nova publicação do site.
