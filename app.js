@@ -105,7 +105,7 @@ function getFilteredPlaces() {
     if (filters.mode === "DELIVERY" && !p.fazDelivery) return false;
     if (q) {
       const ok = p.nome.toLowerCase().includes(q) || p.categoria.toLowerCase().includes(q) ||
-        p.bairro.toLowerCase().includes(q) || (p.pratosDestaque || []).some((d) => d.toLowerCase().includes(q));
+        String(p.bairro || "").toLowerCase().includes(q) || (p.pratosDestaque || []).some((d) => d.toLowerCase().includes(q));
       if (!ok) return false;
     }
     return true;
@@ -140,7 +140,14 @@ function renderPlaces() {
     const imagem = cover?.url
       ? `<img src="${esc(cover.url)}" alt="Foto de ${esc(p.nome)} enviada em uma avaliação" loading="lazy">`
       : `<span aria-hidden="true">${esc(ICONES_CATEGORIA[p.categoria] || "🍽️")}</span>`;
-    const tags = [p.faixaPreco, p.arCondicionado ? "Ar-condicionado" : "Ambiente aberto", p.fazDelivery ? "Faz delivery" : "Apenas presencial"];
+    const tags = [
+      p.faixaPreco && p.faixaPreco !== "A confirmar" ? p.faixaPreco : "Preço a confirmar",
+      p.arCondicionado == null ? "Salão a confirmar" : p.arCondicionado ? "Ar-condicionado" : "Ambiente aberto",
+      p.fazDelivery == null ? "Delivery a confirmar" : p.fazDelivery ? "Faz delivery" : "Apenas presencial"
+    ];
+    const localizacao = p.bairro && p.bairro !== "A confirmar"
+      ? `${esc(p.bairro)} • Zona ${esc(p.zona || "a confirmar")}`
+      : "Localização a confirmar";
     return `
       <article class="place-card">
         <div class="place-card-media">${imagem}</div>
@@ -149,7 +156,7 @@ function renderPlaces() {
             <div>
               <span class="place-cat">${esc(p.categoria)}</span>
               <h3 class="place-name">${esc(p.nome)}</h3>
-              <p class="place-loc">${esc(p.bairro)} • Zona ${esc(p.zona)}</p>
+              <p class="place-loc">${localizacao}</p>
             </div>
             <div class="score-box">
               <span class="score-number">${scoreText === "—" ? scoreText : `<span aria-hidden="true">★</span> ${scoreText}`}</span>
@@ -198,7 +205,9 @@ function abrirLugar(placeId) {
   const revs = avaliacoesAprovadas(placeId);
   document.getElementById("placeModalCategory").textContent = place.categoria;
   document.getElementById("placeModalTitle").textContent = place.nome;
-  document.getElementById("placeModalLocation").textContent = `${place.bairro} • Zona ${place.zona} • ${place.faixaPreco}`;
+  document.getElementById("placeModalLocation").textContent = place.bairro && place.bairro !== "A confirmar"
+    ? `${place.bairro} • Zona ${place.zona || "a confirmar"} • ${place.faixaPreco || "preço a confirmar"}`
+    : "Localização e preço a confirmar";
 
   document.getElementById("placeModalBody").innerHTML = `
     <div class="criteria-grid">
@@ -262,7 +271,7 @@ function abrirLugar(placeId) {
 function abrirAvaliacao(placeId = null) {
   if (!usuario) return abrirAuth("login", "Entre ou crie uma conta para avaliar.");
   const select = document.getElementById("revPlaceSelect");
-  select.innerHTML = lugaresAprovados().map((p) => `<option value="${esc(p.id)}">${esc(p.nome)} (${esc(p.bairro)})</option>`).join("");
+  select.innerHTML = lugaresAprovados().map((p) => `<option value="${esc(p.id)}">${esc(p.nome)} (${esc(p.bairro || "localização a confirmar")})</option>`).join("");
   if (placeId) select.value = placeId;
   document.getElementById("reviewNotice").textContent = isAdmin()
     ? "Como administrador, sua avaliação entra no ar na hora."
