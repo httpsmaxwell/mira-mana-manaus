@@ -319,9 +319,12 @@ function abrirLugar(placeId) {
 /* ---------- Avaliações ---------- */
 function abrirAvaliacao(placeId = null) {
   if (!usuario) return abrirAuth("login", "Entre ou crie uma conta para avaliar.");
-  const select = document.getElementById("revPlaceSelect");
-  select.innerHTML = lugaresAprovados().map((p) => `<option value="${esc(p.id)}">${esc(p.nome)} (${esc(p.bairro || "localização a confirmar")})</option>`).join("");
-  if (placeId) select.value = placeId;
+  const selecionado = lugaresAprovados().find((p) => p.id === placeId);
+  const buscaLugar = document.getElementById("revPlaceSearch");
+  document.getElementById("revPlaceSelect").value = selecionado?.id || "";
+  buscaLugar.value = selecionado?.nome || "";
+  buscaLugar.setCustomValidity("");
+  fecharSugestoesLugar();
   document.getElementById("reviewNotice").textContent = isAdmin()
     ? "Como administrador, sua avaliação entra no ar na hora."
     : "Sua avaliação vai para análise antes de aparecer para todos.";
@@ -329,8 +332,45 @@ function abrirAvaliacao(placeId = null) {
   abrir("reviewModal");
 }
 
+function fecharSugestoesLugar() {
+  const opcoes = document.getElementById("revPlaceOptions");
+  const busca = document.getElementById("revPlaceSearch");
+  if (!opcoes || !busca) return;
+  opcoes.hidden = true;
+  busca.setAttribute("aria-expanded", "false");
+}
+
+function mostrarSugestoesLugar(termo = "") {
+  const opcoes = document.getElementById("revPlaceOptions");
+  const busca = document.getElementById("revPlaceSearch");
+  const normalizar = (texto) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+  const query = normalizar(termo.trim());
+  const encontrados = lugaresAprovados()
+    .filter((p) => !query || normalizar(`${p.nome} ${p.bairro || ""}`).includes(query))
+    .slice(0, 8);
+  opcoes.innerHTML = encontrados.length
+    ? encontrados.map((p) => `<button type="button" class="place-suggestion" role="option" aria-selected="false" data-place-id="${esc(p.id)}"><span>${esc(p.nome)}</span><small>${esc(p.bairro || "Localização a confirmar")}</small></button>`).join("")
+    : `<p class="place-suggestions-empty">Nenhum estabelecimento encontrado.</p>`;
+  opcoes.hidden = false;
+  busca.setAttribute("aria-expanded", "true");
+}
+
+function selecionarLugarAvaliacao(placeId) {
+  const lugar = lugaresAprovados().find((p) => p.id === placeId);
+  if (!lugar) return;
+  document.getElementById("revPlaceSelect").value = lugar.id;
+  const busca = document.getElementById("revPlaceSearch");
+  busca.value = lugar.nome;
+  busca.setCustomValidity("");
+  fecharSugestoesLugar();
+}
+
 function resetarFormAvaliacao() {
   document.getElementById("reviewForm").reset();
+  document.getElementById("revPlaceSelect").value = "";
+  document.getElementById("revPlaceSearch").setCustomValidity("");
+  document.getElementById("revPhotosName").textContent = "Nenhuma foto selecionada";
+  fecharSugestoesLugar();
   [["revSabor", "4.5"], ["revPreco", "4.0"], ["revEspera", "4.0"], ["revContexto", "4.5"]].forEach(([id, v]) => {
     document.getElementById(id).value = v;
     document.getElementById(id + "Val").textContent = v;
@@ -764,6 +804,46 @@ function bindEvents() {
   );
 
   document.getElementById("openReviewBtn").addEventListener("click", () => abrirAvaliacao());
+  const buscaLugar = document.getElementById("revPlaceSearch");
+  buscaLugar.addEventListener("focus", () => mostrarSugestoesLugar(buscaLugar.value));
+  buscaLugar.addEventListener("input", () => {
+    document.getElementById("revPlaceSelect").value = "";
+    buscaLugar.setCustomValidity("Selecione um estabelecimento da lista de sugestões.");
+    mostrarSugestoesLugar(buscaLugar.value);
+  });
+  buscaLugar.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") fecharSugestoesLugar();
+    if (e.key === "ArrowDown") {
+      if (document.getElementById("revPlaceOptions").hidden) mostrarSugestoesLugar(buscaLugar.value);
+      document.querySelector("#revPlaceOptions [data-place-id]")?.focus();
+    }
+  });
+  const listaSugestoesLugar = document.getElementById("revPlaceOptions");
+  listaSugestoesLugar.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Escape") return;
+    e.preventDefault();
+    if (e.key === "Escape") return (fecharSugestoesLugar(), buscaLugar.focus());
+    const opcoes = [...listaSugestoesLugar.querySelectorAll("[data-place-id]")];
+    const atual = opcoes.indexOf(document.activeElement);
+    if (e.key === "ArrowUp" && atual === 0) return buscaLugar.focus();
+    const proximo = e.key === "ArrowDown" ? Math.min(atual + 1, opcoes.length - 1) : Math.max(atual - 1, 0);
+    if (opcoes[proximo]) opcoes[proximo].focus();
+  });
+  listaSugestoesLugar.addEventListener("click", (e) => {
+    const opcao = e.target.closest("[data-place-id]");
+    if (opcao) selecionarLugarAvaliacao(opcao.dataset.placeId);
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".place-autocomplete")) fecharSugestoesLugar();
+  });
+  document.getElementById("chooseReviewPhotos").addEventListener("click", () => document.getElementById("revPhotos").click());
+  document.getElementById("revPhotos").addEventListener("change", (e) => {
+    const arquivos = [...e.target.files];
+    const resumo = arquivos.length === 0 ? "Nenhuma foto selecionada"
+      : arquivos.length <= 2 ? arquivos.map((arquivo) => arquivo.name).join(", ")
+        : `${arquivos.length} fotos selecionadas`;
+    document.getElementById("revPhotosName").textContent = resumo;
+  });
   document.getElementById("openListsBtn").addEventListener("click", abrirListas);
   document.getElementById("accountBtn").addEventListener("click", () => (usuario ? abrirConta() : abrirAuth("login")));
   document.getElementById("adminBtn").addEventListener("click", abrirAdmin);
@@ -773,7 +853,13 @@ function bindEvents() {
     e.preventDefault();
     const placeId = document.getElementById("revPlaceSelect").value;
     const prato = document.getElementById("revDishInput").value.trim();
-    if (!placeId || !prato) return;
+    if (!placeId) {
+      const busca = document.getElementById("revPlaceSearch");
+      busca.setCustomValidity("Selecione um estabelecimento da lista de sugestões.");
+      busca.reportValidity();
+      return;
+    }
+    if (!prato) return;
     const admin = isAdmin();
     const botao = e.submitter;
     if (botao) botao.disabled = true;

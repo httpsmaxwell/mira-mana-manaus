@@ -166,8 +166,13 @@
         <p class="notice" id="reviewNotice"></p>
         <div class="form-grid-2">
           <div class="form-field">
-            <label for="revPlaceSelect">Lugar</label>
-            <select id="revPlaceSelect" required></select>
+            <label for="revPlaceSearch">Estabelecimento</label>
+            <div class="place-autocomplete">
+              <input type="search" id="revPlaceSearch" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="revPlaceOptions" aria-describedby="revPlaceHelp" placeholder="Digite o nome do lugar" autocomplete="off" required />
+              <input type="hidden" id="revPlaceSelect" />
+              <div class="place-suggestions" id="revPlaceOptions" role="listbox" hidden></div>
+            </div>
+            <small class="muted" id="revPlaceHelp">Digite para encontrar e selecionar um estabelecimento.</small>
           </div>
           <div class="form-field">
             <label for="revModeSelect">Como você comeu?</label>
@@ -213,7 +218,13 @@
 
         <div class="form-field">
           <label for="revPhotos">Fotos da sua experiência (até 4, 5 MB cada)</label>
-          <input type="file" id="revPhotos" accept="image/*" multiple />
+          <input type="file" id="revPhotos" class="visually-hidden" accept="image/*" multiple tabindex="-1" aria-hidden="true" />
+          <button type="button" class="photo-upload-button" id="chooseReviewPhotos" aria-describedby="revPhotosName">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h3l1.4-2h7.2l1.4 2h3A1.5 1.5 0 0 1 21.5 9v9a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z"/><circle cx="12" cy="13" r="3.5"/></svg>
+            <span>Adicionar fotos</span>
+            <span class="photo-upload-plus" aria-hidden="true">＋</span>
+          </button>
+          <small class="muted" id="revPhotosName" aria-live="polite">Nenhuma foto selecionada</small>
           <small class="muted">As fotos serão exibidas junto da avaliação após aprovação.</small>
         </div>
 
