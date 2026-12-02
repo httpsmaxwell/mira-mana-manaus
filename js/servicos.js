@@ -1,7 +1,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
-  onAuthStateChanged, deleteUser
+  onAuthStateChanged, deleteUser, GoogleAuthProvider, signInWithRedirect,
+  linkWithRedirect, getRedirectResult
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc, collection, addDoc, onSnapshot, getDocs,
@@ -26,12 +27,66 @@ const hoje = () => {
 export function observarSessao(cb) {
   onAuthStateChanged(auth, async (user) => {
     if (!user) return cb(null);
-    const token = await user.getIdTokenResult(true);
-    const perfilSnap = await getDoc(doc(fs, "usuarios", user.uid));
-    if (auth.currentUser?.uid !== user.uid) return;
-    const perfil = perfilSnap.exists() ? perfilSnap.data() : {};
-    cb({ id: user.uid, role: token.claims.admin ? "admin" : "user", listas: [], ...perfil });
+    try {
+      const token = await user.getIdTokenResult(true);
+      const perfilSnap = await getDoc(doc(fs, "usuarios", user.uid));
+      if (auth.currentUser?.uid !== user.uid) return;
+      let perfil = perfilSnap.exists() ? perfilSnap.data() : {};
+      if (!perfilSnap.exists() && user.providerData.some((provider) => provider.providerId === "google.com")) {
+        perfil = await criarPerfilGoogle(user);
+      }
+      if (auth.currentUser?.uid !== user.uid) return;
+      cb({ id: user.uid, role: token.claims.admin ? "admin" : "user", listas: [], ...perfil,
+        googleVinculada: user.providerData.some((provider) => provider.providerId === "google.com") });
+    } catch (err) {
+      cb(null, err);
+      await signOut(auth).catch(() => {});
+    }
   });
+}
+
+function criarPerfilGoogle(user) {
+  const nome = user.displayName?.trim() || user.email?.split("@")[0] || "Usuário Google";
+  const baseHandle = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 18) || "usuario";
+  const handle = `@${baseHandle}_${user.uid.slice(-6).toLowerCase()}`;
+  const perfilRef = doc(fs, "usuarios", user.uid);
+  const reservaHandleRef = doc(fs, "reservas", `handle_${handle}`);
+  let perfilFinal;
+
+  return runTransaction(fs, async (tx) => {
+    const [perfilSnap, handleSnap] = await Promise.all([tx.get(perfilRef), tx.get(reservaHandleRef)]);
+    if (perfilSnap.exists()) { perfilFinal = perfilSnap.data(); return perfilFinal; }
+    if (handleSnap.exists() && handleSnap.data().uid !== user.uid) throw new Error("Não foi possível criar seu pseudônimo Google. Entre em contato com o administrador.");
+
+    const dados = {
+      nome,
+      email: user.email || "",
+      handle,
+      avatar: nome.split(/\s+/).slice(0, 2).map((parte) => parte[0]?.toUpperCase()).join("") || "G",
+      bairro: "A confirmar",
+      criadoEm: hoje(),
+      role: "user",
+      listas: []
+    };
+    if (!handleSnap.exists()) tx.set(reservaHandleRef, { uid: user.uid, criadoEm: serverTimestamp() });
+    tx.set(perfilRef, dados);
+    perfilFinal = dados;
+    return perfilFinal;
+  });
+}
+
+export function entrarComGoogle() {
+  return signInWithRedirect(auth, new GoogleAuthProvider());
+}
+
+export function vincularGoogle() {
+  if (!auth.currentUser) throw new Error("Entre na sua conta antes de vincular o Google.");
+  return linkWithRedirect(auth.currentUser, new GoogleAuthProvider());
+}
+
+export function verificarResultadoRedirect() {
+  return getRedirectResult(auth);
 }
 
 export async function entrar(email, senha) {
@@ -108,7 +163,7 @@ let desinscrever = [];
 export function iniciarDados(usuario, onChange) {
   desinscrever.forEach((fn) => fn());
   desinscrever = [];
-  const grupos = { aprov: new Map(), av: new Map(), meusL: new Map(), meusA: new Map(), pendL: new Map(), pendA: new Map(), usuarios: new Map() };
+  const grupos = { aprov: new Map(), av: new Map(), meusL: new Map(), meusA: new Map(), pendL: new Map(), usuarios: new Map() };
   let perfil = usuario;
 
   const emitir = () => {
@@ -120,7 +175,7 @@ export function iniciarDados(usuario, onChange) {
     onChange({
       perfil,
       estabelecimentos: juntar(grupos.aprov, grupos.meusL, grupos.pendL),
-      avaliacoes: juntar(grupos.av, grupos.meusA, grupos.pendA),
+      avaliacoes: juntar(grupos.av, grupos.meusA),
       usuarios: [...grupos.usuarios.values()]
     });
   };
@@ -139,16 +194,20 @@ export function iniciarDados(usuario, onChange) {
 
   // O catálogo aprovado e suas resenhas são públicos, inclusive para visitantes.
   desinscrever.push(ouvir(query(est, where("status", "==", "aprovado")), "aprov", grupos.aprov));
-  desinscrever.push(ouvir(query(av, where("status", "==", "aprovada")), "av", grupos.av));
+  if (usuario?.role === "admin") {
+    // O painel administrativo precisa encontrar avaliações de qualquer autor e status.
+    desinscrever.push(ouvir(av, "av", grupos.av));
+  } else {
+    desinscrever.push(ouvir(query(av, where("status", "==", "aprovada")), "av", grupos.av));
+  }
 
   if (usuario) {
     desinscrever.push(ouvir(query(est, where("autorId", "==", usuario.id)), "meusL", grupos.meusL));
-    desinscrever.push(ouvir(query(av, where("autorId", "==", usuario.id)), "meusA", grupos.meusA));
+    if (usuario.role !== "admin") desinscrever.push(ouvir(query(av, where("autorId", "==", usuario.id)), "meusA", grupos.meusA));
   }
 
   if (usuario?.role === "admin") {
     desinscrever.push(ouvir(query(est, where("status", "==", "pendente")), "pendL", grupos.pendL));
-    desinscrever.push(ouvir(query(av, where("status", "==", "pendente")), "pendA", grupos.pendA));
     desinscrever.push(ouvir(collection(fs, "usuarios"), "usuarios", grupos.usuarios));
   }
 

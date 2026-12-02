@@ -2,10 +2,13 @@
 
 ## 1. Criar o projeto
 1. Acesse https://console.firebase.google.com e crie um projeto.
-2. **Authentication** > Começar > ative o provedor **E-mail/senha**.
-3. **Firestore Database** > Criar banco > modo de **produção** (região `southamerica-east1`, São Paulo).
-4. **Configurações do projeto** > Seus apps > ícone **Web** > registre o app. Copie o objeto `firebaseConfig`.
-5. Cole os valores em `js/firebase-config.js` (substitua o conteúdo de exemplo).
+2. **Authentication** > Começar > **Sign-in method**: ative os provedores **E-mail/senha** e **Google**.
+3. Em **Authentication > Settings > Authorized domains**, adicione o domínio exato do site, por exemplo `seu-site.netlify.app` (sem `https://` e sem caminho). O domínio precisa estar autorizado para o retorno do login Google.
+4. **Firestore Database** > Criar banco > modo de **produção** (região `southamerica-east1`, São Paulo).
+5. **Configurações do projeto** > Seus apps > ícone **Web** > registre o app. Copie o objeto `firebaseConfig`.
+6. Cole os valores em `js/firebase-config.js` (substitua o conteúdo de exemplo).
+
+O primeiro acesso com Google cria automaticamente um perfil e um pseudônimo. Quem já possui uma conta com e-mail e senha deve entrar primeiro por esse método e, no perfil, escolher **Vincular conta Google**. Assim o Google é associado à conta existente em vez de criar uma segunda conta.
 
 ## 2. Instalar as ferramentas (uma vez, no seu computador)
 ```

@@ -6,6 +6,7 @@ Aplicação web estática para descobrir estabelecimentos, consultar avaliaçõe
 
 - Catálogo por categoria, busca, filtros e carregamento progressivo dos cartões.
 - Avaliações com notas para sabor, custo-benefício, espera/entrega e ambiente.
+- Entrada com e-mail e senha ou conta Google; contas existentes podem vincular o Google pelo perfil.
 - Sugestões de estabelecimentos e avaliações com moderação administrativa.
 - Listas pessoais compartilháveis.
 - Perfis com pseudônimo público; dados de contato são destinados à conta e à moderação.

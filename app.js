@@ -1,6 +1,6 @@
 /* MIRA MANA — interface. Os dados vêm do Firebase em tempo real (js/servicos.js).
    Papéis: visitante (só lê), usuário (avalia e sugere, vai para análise) e administrador. */
-import { observarSessao, iniciarDados, entrar, cadastrar, sair, criarLugar, criarAvaliacao, decidirItem, adicionarPratoAoLugar, salvarListas, enviarFotosAvaliacao, editarLugar, excluirLugar, editarAvaliacao, excluirAvaliacao } from "./js/servicos.js";
+import { observarSessao, iniciarDados, entrar, cadastrar, sair, entrarComGoogle, vincularGoogle, verificarResultadoRedirect, criarLugar, criarAvaliacao, decidirItem, adicionarPratoAoLugar, salvarListas, enviarFotosAvaliacao, editarLugar, excluirLugar, editarAvaliacao, excluirAvaliacao } from "./js/servicos.js";
 
 const ICONES_CATEGORIA = {
   "Todas": "🍽️", "Hambúrguer Artesanal": "🍔", "Lanche de Bairro & Kikão": "🥪", "Pizza": "🍕",
@@ -79,7 +79,12 @@ function fechar(id) {
   document.getElementById(id).hidden = true;
   sincronizarScrollModal();
 }
-const erroDe = (err) => (err?.message?.replace(/^Firebase: /, "").replace(/\s*\(auth\/.*\)\.?$/, "") || "Algo deu errado. Tente de novo.");
+const erroDe = (err) => {
+  if (err?.code === "auth/account-exists-with-different-credential") return "Este e-mail já tem uma conta. Entre com e-mail e senha e depois vincule o Google na sua conta.";
+  if (err?.code === "auth/unauthorized-domain") return "O domínio deste site ainda não está autorizado no Firebase Authentication.";
+  if (err?.code === "auth/operation-not-allowed") return "O login com Google ainda não foi ativado no Firebase Authentication.";
+  return err?.message?.replace(/^Firebase: /, "").replace(/\s*\(auth\/.*\)\.?$/, "") || "Algo deu errado. Tente de novo.";
+};
 
 function getPlaceStats(placeId, revisoes = null) {
   const revs = revisoes || avaliacoesAprovadas(placeId);
@@ -519,6 +524,12 @@ function abrirAuth(modo = "login", aviso = "") {
     ${modo === "login" ? formLogin() : formCadastro()}`;
   document.querySelectorAll("#authBody [data-tab]").forEach((b) => b.addEventListener("click", () => abrirAuth(b.dataset.tab)));
   document.querySelector("#authBody form").addEventListener("submit", modo === "login" ? enviarLogin : enviarCadastro);
+  document.getElementById("googleSignInBtn").addEventListener("click", async (e) => {
+    const botao = e.currentTarget;
+    botao.disabled = true;
+    try { await entrarComGoogle(); }
+    catch (err) { mostrarErroAuth(erroDe(err)); botao.disabled = false; }
+  });
   abrir("authModal");
 }
 
@@ -534,7 +545,9 @@ const formLogin = () => `
     ${campo("loginEmail", "E-mail", 'type="email" required autocomplete="email"')}
     ${campo("loginSenha", "Senha", 'type="password" required autocomplete="current-password"')}
     <div class="form-actions"><button type="submit" class="btn btn-primary">Entrar</button></div>
-  </form>`;
+  </form>
+  <div class="auth-divider"><span>ou</span></div>
+  <button type="button" class="btn btn-google" id="googleSignInBtn"><span class="google-mark" aria-hidden="true">G</span>Continuar com Google</button>`;
 
 const formCadastro = () => `
   <form class="form-stack" id="cadastroForm">
@@ -548,7 +561,9 @@ const formCadastro = () => `
     </div>
     ${campo("cadSenha", "Senha", 'type="password" required minlength="8" autocomplete="new-password"', "Mínimo de 8 caracteres, com letras e números.")}
     <div class="form-actions"><button type="submit" class="btn btn-primary" id="cadSubmit">Criar conta</button></div>
-  </form>`;
+  </form>
+  <div class="auth-divider"><span>ou</span></div>
+  <button type="button" class="btn btn-google" id="googleSignInBtn"><span class="google-mark" aria-hidden="true">G</span>Criar conta com Google</button>`;
 
 const mostrarErroAuth = (msg) => {
   const el = document.getElementById("authError");
@@ -608,9 +623,16 @@ function abrirConta() {
       ? [...minhasLugares.map((p) => contribuicao(`Lugar: ${p.nome}`, p.status)),
          ...minhasAvaliacoes.map((r) => contribuicao(`Avaliação: ${r.prato}`, r.status))].join("")
       : `<p class="muted">Você ainda não enviou nada. Avaliações e sugestões aparecem aqui.</p>`}
+    ${usuario.googleVinculada ? "" : `<button type="button" class="btn btn-google" id="linkGoogleBtn"><span class="google-mark" aria-hidden="true">G</span>Vincular conta Google</button>`}
     <div class="form-actions">
       <button type="button" class="btn btn-ghost" id="logoutBtn">Sair da conta</button>
     </div>`;
+  document.getElementById("linkGoogleBtn")?.addEventListener("click", async (e) => {
+    const botao = e.currentTarget;
+    botao.disabled = true;
+    try { await vincularGoogle(); }
+    catch (err) { toast(erroDe(err)); botao.disabled = false; }
+  });
   document.getElementById("logoutBtn").addEventListener("click", async () => {
     await sair();
     fechar("accountModal");
@@ -652,6 +674,7 @@ function renderAdmin() {
     </section>
     <section>
       <h3 class="reviews-title">Gerenciar avaliações (${db.avaliacoes.length})</h3>
+      <p class="muted small">Lista avaliações aprovadas, pendentes e recusadas de todos os usuários. Use “Excluir” para apagar uma avaliação permanentemente.</p>
       ${db.avaliacoes.length ? db.avaliacoes.map(r => `<article class="review-item admin-item"><div class="review-top"><strong>${esc(r.autorHandle || "Usuário")} · ${esc(db.estabelecimentos.find(p=>p.id===r.estabelecimentoId)?.nome || "Lugar")}</strong><span class="mode-pill">${esc(r.status)}</span></div><p class="review-text">${esc(r.comentario || r.prato)}</p><div class="admin-actions"><button class="btn btn-secondary btn-sm" data-admin-manage="edit-review" data-id="${esc(r.id)}">Editar</button><button class="btn btn-ghost btn-sm" data-admin-manage="delete-review" data-id="${esc(r.id)}">Excluir</button></div></article>`).join("") : `<p class="muted">Nenhuma avaliação.</p>`}
     </section>
     <section>
@@ -992,7 +1015,10 @@ function bindEvents() {
 bindEvents();
 renderAll();
 
-observarSessao((perfil) => {
+verificarResultadoRedirect().catch((err) => toast(erroDe(err)));
+
+observarSessao((perfil, erroAuth) => {
+  if (erroAuth) toast(erroDe(erroAuth));
   usuario = perfil;
   carregando = true;
   db.estabelecimentos = []; db.avaliacoes = []; db.usuarios = [];
