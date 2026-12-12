@@ -35,18 +35,14 @@ node scripts/admin.mjs set-admin seu@email.com
 ```
 4. Saia e entre de novo no site. O botão **Painel** vai aparecer.
 
-## 5. Carregar os lugares iniciais (uma vez)
+## 5. Conferir a sincronização do catálogo
+```bash
+node scripts/admin.mjs sync-catalog
 ```
-node scripts/admin.mjs seed
-```
-Isso envia os lugares e avaliações de exemplo do `data.js` para o banco.
+O comando mostra uma prévia sem gravar dados. Para aplicar uma sincronização autorizada, consulte [Administração do catálogo](README.md#administração-do-catálogo).
 
 ## 6. Publicar o site
-Opção mais simples, com Firebase Hosting:
-```
-firebase deploy --only hosting
-```
-Depois, em **Authentication > Configurações > Domínios autorizados**, confirme que o domínio do Hosting aparece na lista.
+O site é publicado pelo Netlify a partir da branch `main`. Consulte a seção [Publicação](README.md#publicação). Em **Authentication > Configurações > Domínios autorizados**, confira o domínio do site no Netlify.
 
 ## Checklist de segurança antes de divulgar
 - [ ] Regras publicadas (passo 3).
