@@ -53,6 +53,7 @@ function toast(msg) {
   setTimeout(() => el.remove(), 3000);
 }
 const MODAL_IDS = ["placeModal", "reviewModal", "authModal", "accountModal", "adminModal", "listsModal", "placeFormModal"];
+const focoAnteriorPorModal = new Map();
 let scrollAntesDoModal = 0;
 let overflowHtmlAntesDoModal = "";
 function sincronizarScrollModal() {
@@ -72,12 +73,20 @@ function sincronizarScrollModal() {
   }
 }
 function abrir(id) {
-  document.getElementById(id).hidden = false;
+  const modal = document.getElementById(id);
+  if (modal.hidden) focoAnteriorPorModal.set(id, document.activeElement);
+  modal.hidden = false;
   sincronizarScrollModal();
+  modal.querySelector(".icon-close")?.focus({ preventScroll: true });
 }
 function fechar(id) {
-  document.getElementById(id).hidden = true;
+  const modal = document.getElementById(id);
+  const devolverFoco = modal.contains(document.activeElement);
+  modal.hidden = true;
   sincronizarScrollModal();
+  const focoAnterior = focoAnteriorPorModal.get(id);
+  focoAnteriorPorModal.delete(id);
+  if (devolverFoco && focoAnterior?.isConnected) focoAnterior.focus({ preventScroll: true });
 }
 const erroDe = (err) => {
   if (err?.code === "auth/account-exists-with-different-credential") return "Este e-mail já tem uma conta. Entre com e-mail e senha e depois vincule o Google na sua conta.";
@@ -899,7 +908,10 @@ function bindEvents() {
     mostrarSugestoesLugar(buscaLugar.value);
   });
   buscaLugar.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") fecharSugestoesLugar();
+    if (e.key === "Escape" && !document.getElementById("revPlaceOptions").hidden) {
+      e.preventDefault();
+      fecharSugestoesLugar();
+    }
     if (e.key === "ArrowDown") {
       if (document.getElementById("revPlaceOptions").hidden) mostrarSugestoesLugar(buscaLugar.value);
       document.querySelector("#revPlaceOptions [data-place-id]")?.focus();
@@ -909,7 +921,11 @@ function bindEvents() {
   listaSugestoesLugar.addEventListener("keydown", (e) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Escape") return;
     e.preventDefault();
-    if (e.key === "Escape") return (fecharSugestoesLugar(), buscaLugar.focus());
+    if (e.key === "Escape") {
+      buscaLugar.focus();
+      fecharSugestoesLugar();
+      return;
+    }
     const opcoes = [...listaSugestoesLugar.querySelectorAll("[data-place-id]")];
     const atual = opcoes.indexOf(document.activeElement);
     if (e.key === "ArrowUp" && atual === 0) return buscaLugar.focus();
@@ -1008,6 +1024,14 @@ function bindEvents() {
   MODAL_IDS.forEach((id) => {
     const backdrop = document.getElementById(id);
     backdrop.addEventListener("click", (e) => { if (e.target === backdrop) fechar(id); });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    const abertos = document.querySelectorAll(".modal-backdrop:not([hidden])");
+    const modal = abertos[abertos.length - 1];
+    if (!modal) return;
+    e.preventDefault();
+    fechar(modal.id);
   });
 }
 
